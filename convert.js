@@ -332,16 +332,17 @@ function buildBaseLists({
     lowCostNodes: o,
     countryGroupNames: t,
     nonLandingNodes: r,
-    tagGroupNames: T = []
+    tagGroupNames: T = [],
+    pinGroupNames: P = []
 }) {
     const n = o.length > 0 || regexFilter,
-        l = buildList(PROXY_GROUPS.AUTO, PROXY_GROUPS.FALLBACK, e && PROXY_GROUPS.LANDING, T, t, n && PROXY_GROUPS.LOW_COST, PROXY_GROUPS.MANUAL, "DIRECT");
+        l = buildList(PROXY_GROUPS.AUTO, PROXY_GROUPS.FALLBACK, e && PROXY_GROUPS.LANDING, P, T, t, n && PROXY_GROUPS.LOW_COST, PROXY_GROUPS.MANUAL, "DIRECT");
     return {
-        defaultProxies: buildList(PROXY_GROUPS.SELECT, e && PROXY_GROUPS.LANDING, T, t, n && PROXY_GROUPS.LOW_COST, PROXY_GROUPS.MANUAL, PROXY_GROUPS.DIRECT),
-        defaultProxiesDirect: buildList(PROXY_GROUPS.DIRECT, e && PROXY_GROUPS.LANDING, T, t, n && PROXY_GROUPS.LOW_COST, PROXY_GROUPS.SELECT, PROXY_GROUPS.MANUAL),
+        defaultProxies: buildList(PROXY_GROUPS.SELECT, e && PROXY_GROUPS.LANDING, P, T, t, n && PROXY_GROUPS.LOW_COST, PROXY_GROUPS.MANUAL, PROXY_GROUPS.DIRECT),
+        defaultProxiesDirect: buildList(PROXY_GROUPS.DIRECT, e && PROXY_GROUPS.LANDING, P, T, t, n && PROXY_GROUPS.LOW_COST, PROXY_GROUPS.SELECT, PROXY_GROUPS.MANUAL),
         defaultSelector: l,
-        defaultFallback: buildList(e && PROXY_GROUPS.LANDING, T, t, n && PROXY_GROUPS.LOW_COST, PROXY_GROUPS.MANUAL, "DIRECT"),
-        frontProxySelector: buildList(T, t, "DIRECT", !regexFilter && r)
+        defaultFallback: buildList(e && PROXY_GROUPS.LANDING, P, T, t, n && PROXY_GROUPS.LOW_COST, PROXY_GROUPS.MANUAL, "DIRECT"),
+        frontProxySelector: buildList(P, T, t, "DIRECT", !regexFilter && r)
     }
 }
 
@@ -385,19 +386,28 @@ function parseLowCost(e) {
 }
 
 function parseTags(e) {
-    const o = {};
-    const untagged = [];
+    const o = {},
+        pinMap = {},
+        untagged = [];
     for (const t of e.proxies || []) {
-        const e = t.name || "",
-            r = e.match(/\[Tag:(.*?)\]/i);
+        let name = t.name || "";
+        const pinMatch = name.match(/\[Pin:(.*?)\]/i);
+        if (pinMatch && pinMatch[1]) {
+            const pinName = pinMatch[1];
+            name = name.replace(/\[Pin:.*?\]/gi, "");
+            t.name = name;
+            pinMap[pinName] || (pinMap[pinName] = []);
+            pinMap[pinName].push(name);
+        }
+        const r = name.match(/\[Tag:(.*?)\]/i);
         if (r && r[1]) {
-            const t = r[1];
-            o[t] || (o[t] = []), o[t].push(e)
+            const tag = r[1];
+            o[tag] || (o[tag] = []), o[tag].push(name)
         } else {
             untagged.push(t)
         }
     }
-    return { tagMap: o, untagged: untagged }
+    return { tagMap: o, pinMap: pinMap, untagged: untagged }
 }
 
 function parseNodesByLanding(e) {
@@ -491,11 +501,18 @@ function buildProxyGroups({
     defaultSelector: a,
     defaultFallback: i,
     frontProxySelector: R,
-    tagGroupsMap: T = {}
+    tagGroupsMap: T = {},
+    pinGroupsMap: P = {}
 }) {
     const c = o.includes("台湾"),
         u = o.includes("香港"),
         O = o.includes("美国");
+    const pinGroups = Object.entries(P).map(([pin, nodes]) => ({
+        name: pin,
+        icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/United_States.png`,
+        type: "select",
+        proxies: nodes
+    }));
     const tagGroups = Object.entries(T).map(([tag, nodes]) => ({
         name: tag,
         icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Bot.png`,
@@ -613,6 +630,7 @@ function buildProxyGroups({
         type: "select",
         proxies: l
     },
+    ...pinGroups,
     ...tagGroups,
     {
         name: PROXY_GROUPS.PIKPAK,
@@ -675,7 +693,7 @@ function main(e) {
     const o = {
             proxies: e.proxies
         },
-        { tagMap: tagMap, untagged: untagged } = parseTags(o),
+        { tagMap: tagMap, pinMap: pinMap, untagged: untagged } = parseTags(o),
         fakeO = { proxies: untagged },
         t = parseCountries(fakeO),
         r = parseLowCost(fakeO),
@@ -699,7 +717,8 @@ function main(e) {
             lowCostNodes: r,
             countryGroupNames: n,
             nonLandingNodes: a,
-            tagGroupNames: Object.keys(tagMap)
+            tagGroupNames: Object.keys(tagMap),
+            pinGroupNames: Object.keys(pinMap)
         }),
         p = buildCountryProxyGroups({
             countries: l,
@@ -719,7 +738,8 @@ function main(e) {
             defaultSelector: c,
             defaultFallback: u,
             frontProxySelector: O,
-            tagGroupsMap: tagMap
+            tagGroupsMap: tagMap,
+            pinGroupsMap: pinMap
         }),
         d = S.map(e => e.name);
     S.push({
